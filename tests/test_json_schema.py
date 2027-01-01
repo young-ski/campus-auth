@@ -131,6 +131,20 @@ def test_devices_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) 
     check_payloads([payload])
 
 
+def test_info_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    fake = FakeSelfTransport()
+
+    def factory(url: str, **kwargs) -> SelfServiceClient:
+        kwargs.pop("verify_tls", None)
+        return SelfServiceClient(url, transport=fake, **kwargs)
+
+    monkeypatch.setattr(selfservice_cmd, "SelfServiceClient", factory)
+    assert run(["info", "--captcha", "1234", "--json"]) == 0
+    payload = only(capsys.readouterr().out)
+    assert payload["balance"] == "25.50 元"
+    check_payloads([payload])
+
+
 def test_login_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     state = {"online": False}
 
@@ -222,6 +236,7 @@ def test_doc_mentions_every_json_command() -> None:
         "whoami",
         "onlinelist",
         "devices",
+        "info",
         "login",
         "logout",
         "unbind",

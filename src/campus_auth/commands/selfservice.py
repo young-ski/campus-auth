@@ -215,3 +215,48 @@ def cmd_devices(args: argparse.Namespace) -> int:
         _note(args, "! 有会话没踢成功，稍后重试或到网页端操作。")
         return EXIT_REJECTED
     return EXIT_OK
+
+
+def cmd_info(args: argparse.Namespace) -> int:
+    try:
+        config, client = _client(args)
+        _login(args, config, client)
+        info = client.info()
+    except CampusAuthError as exc:
+        return _fail(args, exc)
+
+    if args.json:
+        _dump(
+            {
+                "ok": True,
+                "account": info.account or config.account,
+                "name": info.name,
+                "status": info.status,
+                "plan": info.plan,
+                "billing": info.billing,
+                "balance": info.balance,
+                "used_time": info.used_time,
+                "available_time": info.available_time,
+                "operator_account": info.operator_account,
+                "operator_bound": info.operator_bound,
+                "anomaly": info.anomaly,
+                "fields": info.raw,
+            }
+        )
+        return EXIT_OK
+
+    rows = [
+        ("账号", info.account or config.account),
+        ("姓名", info.name),
+        ("状态", info.status),
+        ("套餐", info.plan),
+        ("计费方式", info.billing),
+        ("账户余额", info.balance),
+        ("已用时长", info.used_time),
+        ("可用时长", info.available_time),
+        ("运营商绑定", info.operator_account or ("已绑定" if info.operator_bound else "")),
+        ("异常信息", info.anomaly),
+    ]
+    for label, value in rows:
+        _say(f"{label}: {value or '(门户未回)'}")
+    return EXIT_OK

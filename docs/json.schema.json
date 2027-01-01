@@ -162,6 +162,33 @@
       },
       "additionalProperties": true
     },
+    "info": {
+      "type": "object",
+      "required": [
+        "schema", "ok", "account", "name", "status", "plan", "billing", "balance",
+        "used_time", "available_time", "operator_account", "operator_bound", "anomaly", "fields"
+      ],
+      "properties": {
+        "schema": { "$ref": "#/definitions/schema" },
+        "ok": { "type": "boolean" },
+        "account": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string" },
+        "plan": { "type": "string" },
+        "billing": { "type": "string" },
+        "balance": { "type": "string" },
+        "used_time": { "type": "string" },
+        "available_time": { "type": "string" },
+        "operator_account": { "type": "string" },
+        "operator_bound": { "type": "boolean" },
+        "anomaly": { "type": "string" },
+        "fields": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": true
+    },
     "login": {
       "type": "object",
       "required": ["schema", "ok", "result", "msg", "ret_code", "hint", "ip"],
@@ -240,6 +267,7 @@
     { "$ref": "#/definitions/whoami" },
     { "$ref": "#/definitions/onlinelist" },
     { "$ref": "#/definitions/devices" },
+    { "$ref": "#/definitions/info" },
     { "$ref": "#/definitions/login" },
     { "$ref": "#/definitions/action" },
     { "$ref": "#/definitions/check" },

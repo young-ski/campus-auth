@@ -109,6 +109,7 @@ class FakeSelfTransport:
         auth_error: bool = False,
         devices: list[dict] | None = None,
         usage: dict | None = None,
+        dashboard_html: str | None = None,
     ) -> None:
         self.code = code
         self.require_captcha = require_captcha
@@ -140,6 +141,7 @@ class FakeSelfTransport:
             },
         ]
         self.usage = usage or USAGE_PAYLOAD
+        self.dashboard_html = dashboard_html or DASHBOARD_HTML
 
     def send(
         self,
@@ -169,11 +171,11 @@ class FakeSelfTransport:
             if self.require_captcha and code != self.code:
                 return Response(200, LOGIN_ERROR_HTML, {}, url)
             self.logged_in = True
-            return Response(200, DASHBOARD_HTML, {}, BASE + "dashboard")
+            return Response(200, self.dashboard_html, {}, BASE + "dashboard")
         if not self.logged_in:
             return Response(200, LOGIN_HTML, {}, url)
         if path.endswith("/Self/dashboard"):
-            return Response(200, DASHBOARD_HTML, {}, url)
+            return Response(200, self.dashboard_html, {}, url)
         if path.endswith("/Self/dashboard/getOnlineList"):
             return Response(200, json.dumps(self.devices), {}, url)
         if path.endswith("/Self/dashboard/tooffline"):

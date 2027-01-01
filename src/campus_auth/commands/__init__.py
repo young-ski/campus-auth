@@ -14,7 +14,7 @@ from .auth import cmd_check, cmd_login, cmd_logout, cmd_status, cmd_unbind, cmd_
 from .new_adapter import cmd_new_adapter
 from .onlinelist import cmd_onlinelist
 from .scan import cmd_probe
-from .selfservice import cmd_devices
+from .selfservice import cmd_devices, cmd_info
 from .setup import cmd_setup
 from .watch import cmd_watch
 
@@ -22,6 +22,7 @@ __all__ = [
     "cmd_adapters",
     "cmd_check",
     "cmd_devices",
+    "cmd_info",
     "cmd_doctor",
     "cmd_init",
     "cmd_install",

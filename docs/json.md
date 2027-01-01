@@ -3,7 +3,7 @@
 给脚本和监控用。`--json` 时 **stdout 只有一个 JSON 对象**（`watch` 是每行一个事件对象），
 面向人的文案一律进 **stderr**。
 
-支持这件事的只有这十个命令：`probe`、`status`、`whoami`、`onlinelist`、`devices`、`login`、`logout`、`unbind`、`check`、`watch`。
+支持这件事的只有这十一个命令：`probe`、`status`、`whoami`、`onlinelist`、`devices`、`info`、`login`、`logout`、`unbind`、`check`、`watch`。
 其余命令（`init`、`adapters`、`urls`、`password`、`install`、`uninstall`）**不接受** `--json`，
 argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默吐人话。
 
@@ -166,6 +166,42 @@ argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默�
 
 失败地址默认会降并发重试一轮（`--retry 0` 关闭）；`retried` 记重试次数，`failed_ips`
 是重试后仍然失败的地址。名单类命令不把“没扫到人”当失败，退出码看 `ok`。
+
+## `info --json`
+
+自助服务账号概览。只读，不改套餐、不改密码。
+
+```json
+{
+  "schema": 1,
+  "ok": true,
+  "account": "081456789",
+  "name": "张三",
+  "status": "正常",
+  "plan": "校园套餐",
+  "billing": "包月",
+  "balance": "25.50 元",
+  "used_time": "12 小时",
+  "available_time": "100 小时",
+  "operator_account": "cmcc-01",
+  "operator_bound": true,
+  "anomaly": "",
+  "fields": { "状态": "正常", "账户余额": "25.50 元" }
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `ok` | 布尔 | 是否解析出状态/套餐/余额/时长中的至少一项；页面改版时为 `false`（退出码 1） |
+| `account` | 字符串 | 门户回的账号；没回时用配置里的学号 |
+| `name` | 字符串 | 姓名/用户名称，门户没回时为空串 |
+| `status` / `plan` / `billing` | 字符串 | 状态、套餐、计费方式 |
+| `balance` | 字符串 | 账户余额（门户原文，含单位） |
+| `used_time` / `available_time` | 字符串 | 已用/可用时长（门户原文） |
+| `operator_account` | 字符串 | 运营商绑定账号，未绑定时为空串 |
+| `operator_bound` | 布尔 | 运营商侧是否已有绑定/密码 |
+| `anomaly` | 字符串 | 账号异常信息，没有时为空串 |
+| `fields` | 对象 | 从 dashboard 解析出的原始“标签 → 值”，方便门户加字段时先看这里 |
 
 ## `devices --json`
 

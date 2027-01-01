@@ -19,6 +19,7 @@ from .commands import (
     cmd_check,
     cmd_devices,
     cmd_doctor,
+    cmd_info,
     cmd_init,
     cmd_install,
     cmd_login,
@@ -282,6 +283,14 @@ def _parser() -> argparse.ArgumentParser:
     devices_p.add_argument("--kick-others", action="store_true", help="下线除本机外的全部终端")
     devices_p.add_argument("--dry-run", action="store_true", help="只显示会下线谁")
     devices_p.set_defaults(func=cmd_devices)
+
+    info_p = sub.add_parser(
+        "info",
+        parents=[selfservice],
+        help="看自助服务账号概览",
+        description="登录 Dr.COM 自助服务，查看状态、套餐、余额、已用/可用时长和运营商绑定。",
+    )
+    info_p.set_defaults(func=cmd_info)
 
     new_adapter = sub.add_parser(
         "new-adapter",

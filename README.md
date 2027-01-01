@@ -257,6 +257,7 @@ campus-auth devices                 # 列表
 campus-auth devices --json          # 给脚本读
 campus-auth devices --kick 9002     # 下线指定会话
 campus-auth devices --kick-others   # 下线除本机外的全部终端
+campus-auth info                    # 看状态、套餐、余额、已用/可用时长
 ```
 
 自助服务登录通常要验证码：交互式会把图片存到临时目录并提示输入 4 位数字；
@@ -276,6 +277,7 @@ campus-auth devices --kick-others   # 下线除本机外的全部终端
 | `whoami` | 这台机器现在登的是哪个账号（只读会话列表，不用先填学号） |
 | `onlinelist` | 扫网段列出所有在线会话（`--range` 指定网段，`-e` 导出 CSV） |
 | `devices` | 列出自助服务里本账号的在线终端，`--kick` 下线指定会话 |
+| `info` | 看自助服务的状态、套餐、余额、已用/可用时长 |
 | `check` | 只判定在线与否，结果走退出码 |
 | `doctor` | 体检：版本 / 配置路径 / 适配层 / 连通性 / 探测结论，密码只报来源 |
 | `watch` | 保活循环，启动打摘要、每轮带耗时；`--once` 跑一轮，`--log` 同时落盘（自动轮转） |

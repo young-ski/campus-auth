@@ -206,6 +206,20 @@ def _summary_number(summary: dict[str, Any], key: str) -> float:
         return 0.0
 
 
+def normalize_usage_row(row: dict[str, Any]) -> dict[str, str]:
+    """把门户的上网记录行压成 CLI 稳定字段；原始行仍留在 JSON 的 rows 里。"""
+    return {
+        "login_time": _pick(row, "loginTime", "login_time", "onlineTime", "startTime"),
+        "logout_time": _pick(row, "logoutTime", "logout_time", "offlineTime", "endTime"),
+        "ip": _pick(row, "ip", "onlineIp", "userIp", "framedIp"),
+        "mac": _pick(row, "mac", "userMac").upper().replace(":", "").replace("-", ""),
+        "up_mb": _pick(row, "upFlow", "upflow", "up_mb", "upMB"),
+        "down_mb": _pick(row, "downFlow", "downflow", "down_mb", "downMB"),
+        "duration": _pick(row, "useTime", "timeLong", "duration"),
+        "terminal_type": _pick(row, "terminalType", "terminal_type").lstrip("#").strip(),
+    }
+
+
 class SelfServiceClient:
     def __init__(
         self,
@@ -492,6 +506,7 @@ __all__ = [
     "SelfServiceError",
     "UsageReport",
     "UsageSummary",
+    "normalize_usage_row",
     "parse_dashboard",
     "parse_login_error",
     "parse_login_page",

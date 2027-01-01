@@ -3,7 +3,7 @@
 给脚本和监控用。`--json` 时 **stdout 只有一个 JSON 对象**（`watch` 是每行一个事件对象），
 面向人的文案一律进 **stderr**。
 
-支持这件事的只有这十一个命令：`probe`、`status`、`whoami`、`onlinelist`、`devices`、`info`、`login`、`logout`、`unbind`、`check`、`watch`。
+支持这件事的只有这十二个命令：`probe`、`status`、`whoami`、`onlinelist`、`devices`、`info`、`usage`、`login`、`logout`、`unbind`、`check`、`watch`。
 其余命令（`init`、`adapters`、`urls`、`password`、`install`、`uninstall`）**不接受** `--json`，
 argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默吐人话。
 
@@ -202,6 +202,55 @@ argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默�
 | `operator_bound` | 布尔 | 运营商侧是否已有绑定/密码 |
 | `anomaly` | 字符串 | 账号异常信息，没有时为空串 |
 | `fields` | 对象 | 从 dashboard 解析出的原始“标签 → 值”，方便门户加字段时先看这里 |
+
+## `usage --json`
+
+按日期查自助服务的上网记录和流量汇总。默认查本月 1 日到今天；`-e` 导出明细 CSV。
+
+```json
+{
+  "schema": 1,
+  "ok": true,
+  "from": "2026-01-01",
+  "to": "2026-01-31",
+  "total": 2,
+  "returned": 2,
+  "truncated": false,
+  "summary": {
+    "international_up_mb": 1.5,
+    "international_down_mb": 2.0,
+    "domestic_up_mb": 10.0,
+    "domestic_down_mb": 20.0
+  },
+  "rows": [
+    {
+      "login_time": "2026-01-01 10:00:00",
+      "logout_time": "2026-01-01 12:00:00",
+      "ip": "10.138.14.27",
+      "mac": "AABBCCDDEEFF",
+      "up_mb": "1",
+      "down_mb": "2",
+      "duration": "7200",
+      "terminal_type": "PC"
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `ok` | 布尔 | 查询成功即为 `true`；没有记录也是成功 |
+| `from` / `to` | 字符串 | 实际查询的日期 |
+| `total` | 整数 | 门户报的总条数 |
+| `returned` | 整数 | 本次实际返回的条数 |
+| `truncated` | 布尔 | `returned < total` 时为 `true`，加大 `--max-pages` 再查 |
+| `summary` | 对象 | 国内/国际、上行/下行的 MB 汇总 |
+| `rows[]` | 数组 | 明细；字段见下 |
+
+`rows[]` 的字段：`login_time`、`logout_time`、`ip`、`mac`、`up_mb`、`down_mb`、
+`duration`、`terminal_type`。门户字段名不统一，这里只做常见键的归一化；缺失的字段是空串。
+
+`-e -` 把 CSV 写到 stdout，不能和 `--json` 同用。CSV 带 BOM，Excel 可直接打开。
 
 ## `devices --json`
 

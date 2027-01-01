@@ -145,6 +145,34 @@ def test_info_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> 
     check_payloads([payload])
 
 
+def test_usage_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    fake = FakeSelfTransport()
+
+    def factory(url: str, **kwargs) -> SelfServiceClient:
+        kwargs.pop("verify_tls", None)
+        return SelfServiceClient(url, transport=fake, **kwargs)
+
+    monkeypatch.setattr(selfservice_cmd, "SelfServiceClient", factory)
+    assert (
+        run(
+            [
+                "usage",
+                "--captcha",
+                "1234",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-31",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    payload = only(capsys.readouterr().out)
+    assert payload["summary"]["domestic_down_mb"] == 20
+    check_payloads([payload])
+
+
 def test_login_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     state = {"online": False}
 
@@ -237,6 +265,7 @@ def test_doc_mentions_every_json_command() -> None:
         "onlinelist",
         "devices",
         "info",
+        "usage",
         "login",
         "logout",
         "unbind",

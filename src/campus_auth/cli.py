@@ -33,6 +33,7 @@ from .commands import (
     cmd_unbind,
     cmd_uninstall,
     cmd_urls,
+    cmd_usage,
     cmd_watch,
     cmd_whoami,
 )
@@ -291,6 +292,23 @@ def _parser() -> argparse.ArgumentParser:
         description="登录 Dr.COM 自助服务，查看状态、套餐、余额、已用/可用时长和运营商绑定。",
     )
     info_p.set_defaults(func=cmd_info)
+
+    usage_p = sub.add_parser(
+        "usage",
+        parents=[selfservice],
+        help="查自助服务上网记录",
+        description="按日期查自助服务的上网记录和国内/国际流量汇总；支持 CSV 和 --json。",
+    )
+    usage_p.add_argument("--from", dest="start", metavar="日期", help="YYYY-MM-DD，默认本月 1 日")
+    usage_p.add_argument("--to", dest="end", metavar="日期", help="YYYY-MM-DD，默认今天")
+    usage_p.add_argument(
+        "--page-size", type=int, default=200, metavar="条数", help="每页条数，默认 200"
+    )
+    usage_p.add_argument(
+        "--max-pages", type=int, default=10, metavar="页数", help="最多拉几页，默认 10"
+    )
+    usage_p.add_argument("-e", "--export", metavar="路径", help="导出 CSV；`-` 写到 stdout")
+    usage_p.set_defaults(func=cmd_usage)
 
     new_adapter = sub.add_parser(
         "new-adapter",

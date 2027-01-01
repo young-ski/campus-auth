@@ -189,6 +189,57 @@
       },
       "additionalProperties": true
     },
+    "usage_summary": {
+      "type": "object",
+      "required": [
+        "international_up_mb", "international_down_mb",
+        "domestic_up_mb", "domestic_down_mb"
+      ],
+      "properties": {
+        "international_up_mb": { "type": "number" },
+        "international_down_mb": { "type": "number" },
+        "domestic_up_mb": { "type": "number" },
+        "domestic_down_mb": { "type": "number" }
+      },
+      "additionalProperties": true
+    },
+    "usage_row": {
+      "type": "object",
+      "required": [
+        "login_time", "logout_time", "ip", "mac",
+        "up_mb", "down_mb", "duration", "terminal_type"
+      ],
+      "properties": {
+        "login_time": { "type": "string" },
+        "logout_time": { "type": "string" },
+        "ip": { "type": "string" },
+        "mac": { "type": "string" },
+        "up_mb": { "type": "string" },
+        "down_mb": { "type": "string" },
+        "duration": { "type": "string" },
+        "terminal_type": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "usage": {
+      "type": "object",
+      "required": [
+        "schema", "ok", "from", "to", "total", "returned",
+        "truncated", "summary", "rows"
+      ],
+      "properties": {
+        "schema": { "$ref": "#/definitions/schema" },
+        "ok": { "type": "boolean" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "total": { "type": "integer", "minimum": 0 },
+        "returned": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" },
+        "summary": { "$ref": "#/definitions/usage_summary" },
+        "rows": { "type": "array", "items": { "$ref": "#/definitions/usage_row" } }
+      },
+      "additionalProperties": true
+    },
     "login": {
       "type": "object",
       "required": ["schema", "ok", "result", "msg", "ret_code", "hint", "ip"],
@@ -268,6 +319,7 @@
     { "$ref": "#/definitions/onlinelist" },
     { "$ref": "#/definitions/devices" },
     { "$ref": "#/definitions/info" },
+    { "$ref": "#/definitions/usage" },
     { "$ref": "#/definitions/login" },
     { "$ref": "#/definitions/action" },
     { "$ref": "#/definitions/check" },

@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import sys
 import tempfile
 import urllib.parse
+from datetime import date, datetime
 from pathlib import Path
 
 from .. import net
 from ..adapters import get_adapter
 from ..config import Config
 from ..errors import EXIT_OK, EXIT_REJECTED, CampusAuthError, ConfigError
-from ..selfservice import CaptchaRequired, Device, SelfServiceClient, SelfServiceError
+from ..selfservice import (
+    CaptchaRequired,
+    Device,
+    SelfServiceClient,
+    SelfServiceError,
+    UsageReport,
+    normalize_usage_row,
+)
 from ._common import _config, _dump, _err, _note, _restrict, _say
 
 
@@ -42,6 +52,7 @@ def _ask_captcha(args: argparse.Namespace):
         try:
             path.write_bytes(image)
             _restrict(path)
+            args._captcha_saved = str(path)
         except OSError as exc:
             raise ConfigError(f"写不了验证码图片 {path}: {exc}") from exc
         _err(f"! {message}")
@@ -65,6 +76,14 @@ def _login(args: argparse.Namespace, config: Config, client: SelfServiceClient) 
 
 
 def _fail(args: argparse.Namespace, exc: CampusAuthError) -> int:
+    if isinstance(exc, CaptchaRequired) and exc.image and not getattr(args, "_captcha_saved", ""):
+        path = _captcha_file(args)
+        try:
+            path.write_bytes(exc.image)
+            _restrict(path)
+            _err(f"验证码图片: {path}")
+        except OSError:
+            pass
     _err(f"! {exc}")
     if getattr(args, "json", False):
         _dump({"ok": False, "error": str(exc)})
@@ -259,4 +278,153 @@ def cmd_info(args: argparse.Namespace) -> int:
     ]
     for label, value in rows:
         _say(f"{label}: {value or '(门户未回)'}")
+    return EXIT_OK
+
+
+def _day(value: str | None, default: date) -> date:
+    if not value:
+        return default
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ConfigError(f"日期要写成 YYYY-MM-DD: {value!r}") from exc
+
+
+def _usage_rows(report: UsageReport) -> list[dict[str, str]]:
+    return [normalize_usage_row(row) for row in report.rows]
+
+
+def _usage_table(rows: list[dict[str, str]]) -> str:
+    header = ("上线时间", "下线时间", "IP", "MAC", "上行MB", "下行MB", "时长", "终端")
+    data = [
+        (
+            row["login_time"] or "?",
+            row["logout_time"] or "-",
+            row["ip"] or "?",
+            row["mac"] or "?",
+            row["up_mb"] or "?",
+            row["down_mb"] or "?",
+            row["duration"] or "?",
+            row["terminal_type"] or "?",
+        )
+        for row in rows
+    ]
+    widths = [max(len(str(row[i])) for row in [header, *data]) for i in range(len(header))]
+    lines: list[str] = []
+    for index, row in enumerate([header, *data]):
+        lines.append("  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+        if index == 0:
+            lines.append("  ".join("-" * width for width in widths))
+    return "\n".join(lines)
+
+
+def _usage_csv(rows: list[dict[str, str]]) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(("上线时间", "下线时间", "IP", "MAC", "上行MB", "下行MB", "时长", "终端"))
+    for row in rows:
+        writer.writerow(
+            (
+                row["login_time"],
+                row["logout_time"],
+                row["ip"],
+                row["mac"],
+                row["up_mb"],
+                row["down_mb"],
+                row["duration"],
+                row["terminal_type"],
+            )
+        )
+    return buffer.getvalue()
+
+
+def _write_usage_csv(path: str, rows: list[dict[str, str]]) -> None:
+    text = _usage_csv(rows)
+    if path == "-":
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        return
+    target = Path(path)
+    try:
+        target.write_text(text, encoding="utf-8-sig", newline="")
+    except OSError as exc:
+        raise ConfigError(f"写不了 CSV {target}: {exc}") from exc
+    _restrict(target)
+    _err(f"CSV 已写到 {target}（{len(rows)} 行）")
+
+
+def _usage_summary(report: UsageReport) -> str:
+    summary = report.summary
+    return (
+        f"{report.start} ~ {report.end}  共 {report.total} 条\n"
+        f"国内 上行 {summary.domestic_up_mb:.1f} MB / 下行 {summary.domestic_down_mb:.1f} MB   "
+        f"国际 上行 {summary.international_up_mb:.1f} MB / "
+        f"下行 {summary.international_down_mb:.1f} MB"
+    )
+
+
+def cmd_usage(args: argparse.Namespace) -> int:
+    today = date.today()
+    try:
+        start = _day(args.start, today.replace(day=1))
+        end = _day(args.end, today)
+        if start > end:
+            raise ConfigError("开始日期不能晚于结束日期")
+        if (end - start).days > 366:
+            raise ConfigError("日期范围不能超过一年")
+        if args.page_size < 1 or args.max_pages < 1:
+            raise ConfigError("--page-size 和 --max-pages 都要大于 0")
+        if args.export == "-" and args.json:
+            raise ConfigError("`-e -` 和 `--json` 都占 stdout，二选一")
+    except ConfigError as exc:
+        return _fail(args, exc)
+
+    try:
+        config, client = _client(args)
+        _login(args, config, client)
+        report = client.usage(
+            start.isoformat(),
+            end.isoformat(),
+            page_size=args.page_size,
+            max_pages=args.max_pages,
+        )
+    except CampusAuthError as exc:
+        return _fail(args, exc)
+
+    rows = _usage_rows(report)
+    if args.export:
+        try:
+            _write_usage_csv(args.export, rows)
+        except ConfigError as exc:
+            return _fail(args, exc)
+
+    if args.json:
+        _dump(
+            {
+                "ok": True,
+                "from": report.start,
+                "to": report.end,
+                "total": report.total,
+                "returned": len(rows),
+                "truncated": report.truncated,
+                "summary": {
+                    "international_up_mb": report.summary.international_up_mb,
+                    "international_down_mb": report.summary.international_down_mb,
+                    "domestic_up_mb": report.summary.domestic_up_mb,
+                    "domestic_down_mb": report.summary.domestic_down_mb,
+                },
+                "rows": rows,
+            }
+        )
+        return EXIT_OK
+
+    if args.export != "-":
+        _say(_usage_summary(report))
+        _say("")
+        if rows:
+            _say(_usage_table(rows))
+        else:
+            _say("这段时间没有上网记录。")
+    if report.truncated:
+        _note(args, f"! 只取了前 {len(rows)} 条（门户共 {report.total} 条），加大 --max-pages 再查")
     return EXIT_OK

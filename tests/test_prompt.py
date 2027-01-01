@@ -256,6 +256,7 @@ def test_config_target_prefers_explicit_then_existing(
     assert config_target(str(explicit)) == explicit
 
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "appdata"))
     existing = tmp_path / "appdata" / "campus-auth" / "config.toml"
     existing.parent.mkdir(parents=True)
     existing.write_text('adapter = "huuc"\n', encoding="utf-8")

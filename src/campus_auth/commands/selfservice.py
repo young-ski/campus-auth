@@ -1,0 +1,217 @@
+"""自助服务命令：先只做 devices，info/usage 随后按同一套客户端接上。"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+from .. import net
+from ..adapters import get_adapter
+from ..config import Config
+from ..errors import EXIT_OK, EXIT_REJECTED, CampusAuthError, ConfigError
+from ..selfservice import CaptchaRequired, Device, SelfServiceClient, SelfServiceError
+from ._common import _config, _dump, _err, _note, _restrict, _say
+
+
+def _client(args: argparse.Namespace) -> tuple[Config, SelfServiceClient]:
+    config = _config(args)
+    config.validate(need_password=True, need_account=True)
+    adapter = get_adapter(config.adapter)
+    base_url = (config.self_url or adapter.self_url).strip()
+    if not base_url:
+        raise ConfigError(
+            f"适配层 {adapter.name} 没有自助服务地址：用 --self-url http://<IP>:8080/Self/ 指定"
+        )
+    return config, SelfServiceClient(base_url, timeout=config.timeout, verify_tls=config.verify_tls)
+
+
+def _captcha_file(args: argparse.Namespace) -> Path:
+    if getattr(args, "captcha_image", None):
+        return Path(args.captcha_image)
+    return Path(tempfile.gettempdir()) / "campus-auth-captcha.png"
+
+
+def _ask_captcha(args: argparse.Namespace):
+    """把图片落盘、提示输入；非交互环境直接要求 --captcha。"""
+
+    def ask(image: bytes, message: str) -> str:
+        path = _captcha_file(args)
+        try:
+            path.write_bytes(image)
+            _restrict(path)
+        except OSError as exc:
+            raise ConfigError(f"写不了验证码图片 {path}: {exc}") from exc
+        _err(f"! {message}")
+        _err(f"验证码图片: {path}")
+        if not sys.stdin.isatty():
+            raise CaptchaRequired(image, f"{message}；非交互环境请用 --captcha 传入 4 位数字")
+        _err("验证码（4 位数字）: ")
+        code = sys.stdin.readline().strip()
+        if not code:
+            raise CaptchaRequired(image, message)
+        return code
+
+    return ask
+
+
+def _login(args: argparse.Namespace, config: Config, client: SelfServiceClient) -> None:
+    if getattr(args, "captcha", None):
+        client.login(config.account, config.password, captcha=args.captcha)
+    else:
+        client.login(config.account, config.password, on_captcha=_ask_captcha(args))
+
+
+def _fail(args: argparse.Namespace, exc: CampusAuthError) -> int:
+    _err(f"! {exc}")
+    if getattr(args, "json", False):
+        _dump({"ok": False, "error": str(exc)})
+    return exc.exit_code
+
+
+def _local_ip(config: Config, base_url: str) -> str:
+    if config.ip:
+        return config.ip
+    parts = urllib.parse.urlsplit(base_url)
+    try:
+        return net.local_ip(parts.hostname or "", parts.port or 80)
+    except Exception:
+        return ""
+
+
+def _local_mac(config: Config, ip: str) -> str:
+    value = config.mac or net.local_mac(ip or None) or ""
+    return value.upper().replace(":", "").replace("-", "")
+
+
+def _mark_current(devices: list[Device], config: Config, base_url: str) -> str:
+    ip = _local_ip(config, base_url)
+    mac = _local_mac(config, ip)
+    for device in devices:
+        device.current = bool(ip and device.ip == ip) or bool(mac and device.mac == mac)
+    return ip
+
+
+def _table(devices: list[Device]) -> str:
+    rows = [
+        ("#", "IP", "MAC", "登录时间", "已用", "上行/下行", "终端", "本机", "会话ID"),
+        *[
+            (
+                index,
+                device.ip or "?",
+                device.mac or "?",
+                device.login_time or "?",
+                device.use_time or "?",
+                f"{device.up_flow or '?'}/{device.down_flow or '?'}",
+                device.terminal_type or "?",
+                "*" if device.current else "",
+                device.session_id or "?",
+            )
+            for index, device in enumerate(devices, 1)
+        ],
+    ]
+    widths = [max(len(str(row[i])) for row in rows) for i in range(len(rows[0]))]
+    lines: list[str] = []
+    for index, row in enumerate(rows):
+        lines.append("  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+        if index == 0:
+            lines.append("  ".join("-" * width for width in widths))
+    return "\n".join(lines)
+
+
+def _kick_targets(args: argparse.Namespace, devices: list[Device], current_ip: str) -> list[Device]:
+    if args.kick and args.kick_others:
+        raise ConfigError("`--kick` 和 `--kick-others` 只能给一个")
+    if args.kick:
+        for device in devices:
+            if device.session_id == args.kick:
+                return [device]
+        raise SelfServiceError(f"在线列表里没有会话 {args.kick}")
+    if not args.kick_others:
+        return []
+    if not current_ip:
+        raise ConfigError("认不出本机 IP，不敢 `--kick-others`；用 --ip 指定本机 IP 再试")
+    targets = [device for device in devices if not device.current]
+    if devices and not any(device.current for device in devices):
+        raise SelfServiceError(
+            "在线列表里没有本机会话，`--kick-others` 会误伤；先确认 IP 或改用 `--kick <会话ID>`"
+        )
+    return targets
+
+
+def cmd_devices(args: argparse.Namespace) -> int:
+    try:
+        config, client = _client(args)
+        _login(args, config, client)
+        devices = client.devices()
+    except CampusAuthError as exc:
+        return _fail(args, exc)
+
+    current_ip = _mark_current(devices, config, client.base_url)
+    try:
+        targets = _kick_targets(args, devices, current_ip)
+    except CampusAuthError as exc:
+        return _fail(args, exc)
+
+    actions: list[dict[str, object]] = []
+    if targets and not args.dry_run:
+        for device in targets:
+            ok, message = client.kick(device.session_id)
+            actions.append(
+                {
+                    "session_id": device.session_id,
+                    "ip": device.ip,
+                    "ok": ok,
+                    "msg": message,
+                }
+            )
+
+    ok = all(bool(action["ok"]) for action in actions)
+    if args.json:
+        _dump(
+            {
+                "ok": ok,
+                "account": config.account,
+                "ip": current_ip,
+                "count": len(devices),
+                "sessions": [
+                    {
+                        "session_id": device.session_id,
+                        "ip": device.ip,
+                        "mac": device.mac,
+                        "login_time": device.login_time,
+                        "use_time": device.use_time,
+                        "up_flow": device.up_flow,
+                        "down_flow": device.down_flow,
+                        "terminal_type": device.terminal_type,
+                        "current": device.current,
+                    }
+                    for device in devices
+                ],
+                "kicked": actions,
+                "dry_run": bool(args.dry_run),
+            }
+        )
+    else:
+        if devices:
+            _say(_table(devices))
+        else:
+            _say("自助服务里没有在线终端。")
+        if args.kick or args.kick_others:
+            if args.dry_run:
+                _say("")
+                _say("将下线: " + "、".join(device.session_id for device in targets))
+            elif actions:
+                _say("")
+                for action in actions:
+                    mark = "✓" if action["ok"] else "✗"
+                    _say(f"{mark} {action['session_id']} {action['msg'] or ''}".rstrip())
+            else:
+                _say("没有需要下线的终端。")
+
+    if not ok:
+        _note(args, "! 有会话没踢成功，稍后重试或到网页端操作。")
+        return EXIT_REJECTED
+    return EXIT_OK

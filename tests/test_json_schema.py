@@ -9,12 +9,15 @@ import json
 from pathlib import Path
 
 import pytest
+from fake_selfservice import FakeSelfTransport
 from fake_transport import patch_send
 from json_schema_check import validate
 
 from campus_auth import cli, probe
 from campus_auth.commands import scan
+from campus_auth.commands import selfservice as selfservice_cmd
 from campus_auth.errors import TransportError
+from campus_auth.selfservice import SelfServiceClient
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads((ROOT / "docs" / "json.schema.json").read_text(encoding="utf-8"))
@@ -114,6 +117,20 @@ def test_onlinelist_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsy
     check_payloads([payload])
 
 
+def test_devices_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    fake = FakeSelfTransport()
+
+    def factory(url: str, **kwargs) -> SelfServiceClient:
+        kwargs.pop("verify_tls", None)
+        return SelfServiceClient(url, transport=fake, **kwargs)
+
+    monkeypatch.setattr(selfservice_cmd, "SelfServiceClient", factory)
+    assert run(["devices", "--captcha", "1234", "--json"]) == 0
+    payload = only(capsys.readouterr().out)
+    assert payload["count"] == 2
+    check_payloads([payload])
+
+
 def test_login_payload(campus: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     state = {"online": False}
 
@@ -204,6 +221,7 @@ def test_doc_mentions_every_json_command() -> None:
         "status",
         "whoami",
         "onlinelist",
+        "devices",
         "login",
         "logout",
         "unbind",

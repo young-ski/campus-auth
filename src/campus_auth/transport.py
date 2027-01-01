@@ -52,6 +52,8 @@ class Response:
     text: str
     headers: Mapping[str, str] = field(default_factory=dict)
     url: str = ""
+    # 验证码是 PNG，`text` 按 UTF-8 解码会坏掉；调用方要原图时读这里。
+    body: bytes = b""
 
 
 class Transport(Protocol):
@@ -97,18 +99,22 @@ class UrllibTransport:
         )
         try:
             with opener.open(request, timeout=timeout) as response:
+                raw = response.read(limit)
                 return Response(
                     response.status,
-                    response.read(limit).decode("utf-8", "replace"),
+                    raw.decode("utf-8", "replace"),
                     _lower_headers(response.headers),
                     response.geturl(),
+                    raw,
                 )
         except urllib.error.HTTPError as exc:
+            raw = exc.read(limit)
             return Response(
                 exc.code,
-                exc.read(limit).decode("utf-8", "replace"),
+                raw.decode("utf-8", "replace"),
                 _lower_headers(exc.headers),
                 exc.url or url,
+                raw,
             )
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise TransportError(str(exc)) from exc

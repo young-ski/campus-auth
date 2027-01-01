@@ -86,6 +86,8 @@ class Adapter:
     name: str
     school: str
     base_url: str
+    # Dr.COM 自助服务（/Self/）地址；不是每所学校都开，空串表示没配。
+    self_url: str = ""
     key_style: str = "ip-xor"
     account_prefix: str = ""
     operator_suffixes: Mapping[str, str] = field(default_factory=dict)

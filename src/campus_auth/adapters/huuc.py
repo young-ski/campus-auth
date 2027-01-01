@@ -54,6 +54,7 @@ class HuucAdapter(Adapter):
             name="huuc",
             school="河南城建学院",
             base_url="https://netauth.huuc.edu.cn:802",
+            self_url="http://10.210.213.209:8080/Self/",
             key_style="ip-xor",
             account_prefix=",0,",
             operator_suffixes={"cmcc": "@cmcc", "unicom": "@unicom", "dx": "@dx"},

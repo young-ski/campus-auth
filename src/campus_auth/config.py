@@ -66,6 +66,7 @@ class Config:
     mac: str = ""
     ip: str = ""
     base_url: str = ""
+    self_url: str = ""
     verify_tls: bool = False
     timeout: float = 20.0
     retries: int = 2
@@ -131,6 +132,7 @@ _STRING_FIELDS = {
     "mac",
     "ip",
     "base_url",
+    "self_url",
     "probe_host",
 }
 

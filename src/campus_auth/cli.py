@@ -17,6 +17,7 @@ from .commands import (
     _err,
     cmd_adapters,
     cmd_check,
+    cmd_devices,
     cmd_doctor,
     cmd_init,
     cmd_install,
@@ -111,6 +112,26 @@ def _parser() -> argparse.ArgumentParser:
     creds.add_argument("--password-stdin", action="store_true", help="从标准输入读密码")
 
     auth_parents = [essential, identity, tuning, secrets]
+
+    # 自助服务是另一套登录（表单 + 验证码），只挂它真用得上的参数
+    selfservice = argparse.ArgumentParser(add_help=False, parents=[secrets])
+    selfservice.add_argument("--config", metavar="路径", help="配置文件路径")
+    selfservice.add_argument("-a", "--account", metavar="学号", help="学号，纯数字")
+    selfservice.add_argument("-p", "--password", metavar="密码", help="密码")
+    selfservice.add_argument("--password-stdin", action="store_true", help="从标准输入读密码")
+    selfservice.add_argument("--adapter", metavar="名", help="换适配层")
+    selfservice.add_argument("--self-url", metavar="地址", help="覆盖自助服务地址")
+    selfservice.add_argument("--captcha", metavar="四位", help="验证码；不给就交互式询问")
+    selfservice.add_argument("--captcha-image", metavar="路径", help="验证码图片保存到哪")
+    selfservice.add_argument("--timeout", type=float, metavar="秒", help="单次请求超时")
+    selfservice.add_argument(
+        "--verify-tls",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="校验证书（默认不校验）",
+    )
+    selfservice.add_argument("--json", action="store_true", help="输出 JSON，给脚本读")
+
     sub = parser.add_subparsers(dest="command", required=True, metavar="命令")
 
     init = sub.add_parser(
@@ -249,6 +270,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     onlinelist_p.add_argument("-q", "--quiet", action="store_true", help="不打印进度")
     onlinelist_p.set_defaults(func=cmd_onlinelist)
+
+    devices_p = sub.add_parser(
+        "devices",
+        aliases=["terminals"],
+        parents=[selfservice],
+        help="列出自助服务里的在线终端",
+        description="登录 Dr.COM 自助服务，列出本账号全部在线终端；可用 --kick 下线指定会话。",
+    )
+    devices_p.add_argument("--kick", metavar="会话ID", help="强制下线指定会话")
+    devices_p.add_argument("--kick-others", action="store_true", help="下线除本机外的全部终端")
+    devices_p.add_argument("--dry-run", action="store_true", help="只显示会下线谁")
+    devices_p.set_defaults(func=cmd_devices)
 
     new_adapter = sub.add_parser(
         "new-adapter",

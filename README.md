@@ -247,6 +247,22 @@ campus-auth onlinelist --json | jq -r '.sessions[].account'
 重试后仍失败的列在 `--json` 的 `failed_ips` 里，可以原样再跑。全都失败才退 4。
 本机那条在表里标 `*`、CSV 里 `本机=1`。
 
+## 在线终端（自助服务）
+
+`devices` 走 Dr.COM 自助服务（`/Self/`），列的是**你这个账号**的在线终端，不是整个网段；
+门户报“登陆数已上限”时用它看是谁占着：
+
+```bash
+campus-auth devices                 # 列表
+campus-auth devices --json          # 给脚本读
+campus-auth devices --kick 9002     # 下线指定会话
+campus-auth devices --kick-others   # 下线除本机外的全部终端
+```
+
+自助服务登录通常要验证码：交互式会把图片存到临时目录并提示输入 4 位数字；
+脚本里用 `--captcha 1234`。地址默认取适配层的 `self_url`，也可以用
+`--self-url http://<IP>:8080/Self/` 覆盖。
+
 ## 命令与退出码
 
 | 命令 | 作用 |
@@ -259,6 +275,7 @@ campus-auth onlinelist --json | jq -r '.sessions[].account'
 | `status` | 列出门户会话，标出哪条是你自己的；`online` 指你自己、`any_online` 指门户里有任何会话 |
 | `whoami` | 这台机器现在登的是哪个账号（只读会话列表，不用先填学号） |
 | `onlinelist` | 扫网段列出所有在线会话（`--range` 指定网段，`-e` 导出 CSV） |
+| `devices` | 列出自助服务里本账号的在线终端，`--kick` 下线指定会话 |
 | `check` | 只判定在线与否，结果走退出码 |
 | `doctor` | 体检：版本 / 配置路径 / 适配层 / 连通性 / 探测结论，密码只报来源 |
 | `watch` | 保活循环，启动打摘要、每轮带耗时；`--once` 跑一轮，`--log` 同时落盘（自动轮转） |

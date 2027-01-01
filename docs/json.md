@@ -3,7 +3,7 @@
 给脚本和监控用。`--json` 时 **stdout 只有一个 JSON 对象**（`watch` 是每行一个事件对象），
 面向人的文案一律进 **stderr**。
 
-支持这件事的只有这九个命令：`probe`、`status`、`whoami`、`onlinelist`、`login`、`logout`、`unbind`、`check`、`watch`。
+支持这件事的只有这十个命令：`probe`、`status`、`whoami`、`onlinelist`、`devices`、`login`、`logout`、`unbind`、`check`、`watch`。
 其余命令（`init`、`adapters`、`urls`、`password`、`install`、`uninstall`）**不接受** `--json`，
 argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默吐人话。
 
@@ -166,6 +166,62 @@ argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默�
 
 失败地址默认会降并发重试一轮（`--retry 0` 关闭）；`retried` 记重试次数，`failed_ips`
 是重试后仍然失败的地址。名单类命令不把“没扫到人”当失败，退出码看 `ok`。
+
+## `devices --json`
+
+列出自助服务里**本账号**的全部在线终端，并可下线指定会话。和 `onlinelist`
+不同：`onlinelist` 是按网段问门户，`devices` 是登录 `/Self/` 查账号自己的设备。
+
+```json
+{
+  "schema": 1,
+  "ok": true,
+  "account": "081456789",
+  "ip": "10.138.14.27",
+  "count": 2,
+  "sessions": [
+    {
+      "session_id": "9001",
+      "ip": "10.138.14.27",
+      "mac": "AABBCCDDEEFF",
+      "login_time": "2026-01-01 10:00:00",
+      "use_time": "7200",
+      "up_flow": "1",
+      "down_flow": "2",
+      "terminal_type": "PC",
+      "current": true
+    }
+  ],
+  "kicked": [],
+  "dry_run": false
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `ok` | 布尔 | 列表成功且所有请求的下线都成功；有会话没踢掉时为 `false`（退出码 1） |
+| `account` | 字符串 | 配置里的学号 |
+| `ip` | 字符串 | 本机 IP；认不出时为空串，`current` 可能全为 `false` |
+| `count` | 整数 | 在线终端数 |
+| `sessions[]` | 数组 | 字段见下 |
+| `kicked[]` | 数组 | 本次实际执行的下线结果，`dry_run` 时为空 |
+| `dry_run` | 布尔 | 是否只预览、没有真的下线 |
+
+`sessions[]` 的字段：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `session_id` | 字符串 | 门户会话编号，`--kick` 用这个 |
+| `ip` / `mac` | 字符串 | 终端地址与 MAC |
+| `login_time` | 字符串 | 登录时间，门户没回时为空串 |
+| `use_time` | 字符串 | 已用时长（门户原样） |
+| `up_flow` / `down_flow` | 字符串 | 上下行流量（门户原样） |
+| `terminal_type` | 字符串 | 终端类型，去掉门户前缀的 `#` |
+| `current` | 布尔 | 是否为本机（IP 或 MAC 对上） |
+
+自助服务登录可能要验证码：非交互环境必须用 `--captcha <4位>`；交互式会把
+验证码图片存到 `--captcha-image`（默认系统临时目录）并提示输入。要验证码但没给时
+退出码 2，不会输出半截 JSON。
 
 ## `login --json`
 

@@ -115,6 +115,53 @@
       },
       "additionalProperties": true
     },
+    "device": {
+      "type": "object",
+      "required": [
+        "session_id", "ip", "mac", "login_time", "use_time",
+        "up_flow", "down_flow", "terminal_type", "current"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "ip": { "type": "string" },
+        "mac": { "type": "string" },
+        "login_time": { "type": "string" },
+        "use_time": { "type": "string" },
+        "up_flow": { "type": "string" },
+        "down_flow": { "type": "string" },
+        "terminal_type": { "type": "string" },
+        "current": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "devices": {
+      "type": "object",
+      "required": ["schema", "ok", "account", "ip", "count", "sessions", "kicked", "dry_run"],
+      "properties": {
+        "schema": { "$ref": "#/definitions/schema" },
+        "ok": { "type": "boolean" },
+        "account": { "type": "string" },
+        "ip": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 },
+        "sessions": { "type": "array", "items": { "$ref": "#/definitions/device" } },
+        "kicked": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["session_id", "ip", "ok", "msg"],
+            "properties": {
+              "session_id": { "type": "string" },
+              "ip": { "type": "string" },
+              "ok": { "type": "boolean" },
+              "msg": { "type": "string" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "dry_run": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
     "login": {
       "type": "object",
       "required": ["schema", "ok", "result", "msg", "ret_code", "hint", "ip"],
@@ -192,6 +239,7 @@
     { "$ref": "#/definitions/status" },
     { "$ref": "#/definitions/whoami" },
     { "$ref": "#/definitions/onlinelist" },
+    { "$ref": "#/definitions/devices" },
     { "$ref": "#/definitions/login" },
     { "$ref": "#/definitions/action" },
     { "$ref": "#/definitions/check" },

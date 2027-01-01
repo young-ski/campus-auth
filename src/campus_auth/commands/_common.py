@@ -21,6 +21,7 @@ operator = "none"      # none / {operators}
 # mac = ""             # 留空自动探测
 # ip = ""              # 留空自动探测
 base_url = "{base_url}"  # 门户地址；留空就用适配层里的
+# self_url = ""          # 自助服务地址；留空就用适配层里的
 verify_tls = false     # 校园门户基本是自签证书
 timeout = 20
 retries = 2
@@ -80,6 +81,7 @@ def _config(args: argparse.Namespace) -> Config:
             ("mac", "mac"),
             ("ip", "ip"),
             ("base_url", "url"),
+            ("self_url", "self_url"),
             ("timeout", "timeout"),
             ("retries", "retries"),
         )

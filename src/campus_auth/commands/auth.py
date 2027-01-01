@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import time
 
+from ..config import Config
 from ..errors import (
     EXIT_CONFIG,
     EXIT_OK,
@@ -102,8 +103,11 @@ def cmd_whoami(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     config = _config(args)
     if not config.account:
+        # 只问学号：status 是只读的，验证不了密码，所以也不保存
+        _fill(config, args, need_password=False)
+    if not config.account:
         message = (
-            "还没填 account：`campus-auth init` 生成模板，把学号填进去再跑 status"
+            "还没填 account：`campus-auth setup` 会带你填好"
             "；只想看这台机器现在挂的是谁的号，用 `campus-auth whoami`"
         )
         _note(args, f"! {message}")
@@ -158,6 +162,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     config = _config(args)
+    _fill(config, args, need_password=False)
     ctx = build(config, need_password=False)
     try:
         online = ctx.portal.mine() is not None
@@ -174,11 +179,26 @@ def cmd_check(args: argparse.Namespace) -> int:
     return EXIT_OK if online else EXIT_REJECTED
 
 
+from ._prompt import commit as _commit  # noqa: E402
+from ._prompt import fill as _fill  # noqa: E402
 from .account import _remember_password  # noqa: E402
+
+
+def _remember_once(args: argparse.Namespace, config: Config) -> None:
+    """登录真的成功了才把问到的账号/密码写回去。"""
+    if not getattr(args, "_asked", "") or getattr(args, "_remembered", False):
+        return
+    secret = config.password if "password" in args._asked else ""
+    _say(f"· {_commit(config, args, secret=secret)}")
+    args._remembered = True
 
 
 def cmd_login(args: argparse.Namespace) -> int:
     config = _config(args)
+    asked = _fill(config, args)
+    args._asked = asked
+    if asked:
+        _say("")
     ctx = _prepare(args, config)
     account = ctx.adapter.format_account(config.account, config.operator)
     _note(args, f"IP {ctx.ip}  MAC {ctx.mac or '(空)'}  账号 {account}")
@@ -198,6 +218,9 @@ def cmd_login(args: argparse.Namespace) -> int:
                     "ip": ctx.ip,
                 }
             )
+        elif getattr(args, "_asked", ""):
+            # 没真正登录过，密码就没被验证过 —— 只记学号，别把一个没验过的密码存下来
+            _say(f"· {_commit(config, args)}（密码这次没验证，所以没保存）")
         return EXIT_OK
 
     result = ctx.portal.login()
@@ -231,6 +254,8 @@ def cmd_login(args: argparse.Namespace) -> int:
                 "ip": ctx.ip,
             }
         )
+    if online:
+        _remember_once(args, config)
     if online and args.remember:
         _remember_password(config)
     return EXIT_OK if online else EXIT_REJECTED
@@ -238,6 +263,7 @@ def cmd_login(args: argparse.Namespace) -> int:
 
 def cmd_logout(args: argparse.Namespace) -> int:
     config = _config(args)
+    _fill(config, args, need_password=False)
     ctx = build(config, need_password=False)  # Dr.COM 注销不校验密码
     require_campus(ctx)
     payload = ctx.portal.logout()
@@ -257,6 +283,7 @@ def cmd_logout(args: argparse.Namespace) -> int:
 
 def cmd_unbind(args: argparse.Namespace) -> int:
     config = _config(args)
+    _fill(config, args, need_password=False)
     ctx = build(config, need_password=False)  # 解绑只用学号和 MAC
     require_campus(ctx)
     try:

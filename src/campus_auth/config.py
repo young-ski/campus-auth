@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -87,7 +88,8 @@ class Config:
             raise ConfigError(
                 "缺少必填项: "
                 + ", ".join(missing)
-                + f"。可运行 `campus-auth init` 生成配置模板，或设 ${ENV_PASSWORD}。"
+                + "。在终端里跑会直接问你；一次配好跑 `campus-auth setup`，"
+                f"非交互环境用 -a/-p 或设 ${ENV_PASSWORD}。"
             )
         if self.password and not self.password.isascii():
             raise ConfigError(
@@ -223,3 +225,77 @@ def load(
             config.password_source = "系统钥匙串"
 
     return config
+
+
+# ---------- 回写 ----------
+
+# 这些别名写在配置里也认，回写时要改它们而不是另起一行
+_ACCOUNT_KEYS = ("account", "user")
+_PASSWORD_KEYS = ("password", "pass")
+
+SKELETON = """\
+# campus-auth 配置。密码建议放系统钥匙串（`campus-auth password`）。
+adapter = "{adapter}"
+account = ""
+password = ""
+"""
+
+
+def config_target(explicit: str | os.PathLike[str] | None = None) -> Path:
+    """回写该落到哪个文件：显式给的 > 已有的 > 用户级默认位置。"""
+    if explicit:
+        return Path(explicit)
+    existing = find_config_file()
+    return existing if existing is not None else default_config_path()
+
+
+def _toml_str(value: str) -> str:
+    """写成 TOML 基本字符串。密码限定 ASCII，只需管引号和反斜杠。"""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _set_line(text: str, keys: tuple[str, ...], value: str) -> str:
+    """改一行（认别名，改的是原来那个键名）；没有就按第一个键补一行。"""
+    pattern = re.compile(rf"^\s*({'|'.join(keys)})\s*=.*$", re.MULTILINE)
+    if pattern.search(text):
+        # 用函数做替换：re.sub 会把替换串里的 `\` 再吃一遍，`\"` 会退化成 `"`
+        return pattern.sub(lambda m: f"{m.group(1)} = {value}", text, count=1)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text + f"{keys[0]} = {value}\n"
+
+
+def save_credentials(
+    path: Path,
+    *,
+    account: str = "",
+    password: str = "",
+    adapter: str = "",
+    template: str | None = None,
+    clear_password: bool = False,
+) -> Path:
+    """把学号（和密码，若给）写回配置文件。
+
+    `clear_password` 用于"密码已经进了钥匙串"那种情况：文件里别留旧明文。
+    """
+    if path.is_file():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(f"读不了配置文件 {path}: {exc}") from exc
+    else:
+        text = template or SKELETON.format(adapter=adapter or "huuc")
+
+    if account:
+        text = _set_line(text, _ACCOUNT_KEYS, _toml_str(account))
+    if password:
+        text = _set_line(text, _PASSWORD_KEYS, _toml_str(password))
+    elif clear_password:
+        text = _set_line(text, _PASSWORD_KEYS, '""')
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(f"写不了配置文件 {path}: {exc}") from exc
+    return path

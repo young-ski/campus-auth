@@ -11,14 +11,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import getpass
-import re
 import sys
 import time
 from pathlib import Path
 
 from .. import adapters, credentials
-from ..config import ENV_PASSWORD, default_config_path, load
+from ..config import ENV_PASSWORD, default_config_path, load, save_credentials
 from ..errors import (
     EXIT_CONFIG,
     EXIT_OK,
@@ -29,16 +27,7 @@ from ..errors import (
 from ..install import adopt_pyz, check_entry, install, running_pyz, service_for
 from ..runner import build
 from ._common import CONFIG_TEMPLATE, _restrict, _say
-
-ACCOUNT = re.compile(r"\d+")
-
-# 三次都填错：这是配置问题，不是「用户中断」，退出码不同
-GAVE_UP = object()
-
-
-def _toml_str(value: str) -> str:
-    """把字符串写成 TOML 基本字符串（密码限定 ASCII，只需管引号和反斜杠）。"""
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+from ._prompt import ask_account, ask_password
 
 
 def _masked(password: str) -> str:
@@ -46,70 +35,45 @@ def _masked(password: str) -> str:
 
 
 def _read_line(prompt: str) -> str | None:
-    """读一行；Ctrl-C / EOF 统一返回 None，由调用方决定怎么收场。"""
+    """读一行；EOF 返回 None，Ctrl-C 交给 cli 报「已中断」。"""
     try:
         return input(prompt)
-    except (EOFError, KeyboardInterrupt):
+    except EOFError:
         _say("")
         return None
 
 
-def _ask_account(keep: str = "") -> str | None | object:
-    """问学号。只认数字，`0814@cmcc` 这种把后缀也抄进来的会重问一次。"""
+def _ask_account(keep: str = "") -> str | None:
+    """问学号；沿用上次的就不重复问。"""
     if keep:
         _say("")
         _say(f"沿用上次填的学号 {keep}（想换就重新跑并加 --force）。")
         return keep
     _say("")
-    for attempt in range(3):
-        raw = _read_line("学号（纯数字）: ")
-        if raw is None:
-            return None
-        account = raw.strip()
-        # 手快把后缀抄进来了：后缀由 -w 拼，这里只取前面的数字
-        if "@" in account:
-            account = account.split("@", 1)[0]
-        if account and ACCOUNT.fullmatch(account):
-            return account
-        if attempt == 0:
-            _say("! 学号只填数字。")
-    _say("! 三次都没填对，先退出。重新跑 `campus-auth setup` 再来。")
-    return GAVE_UP
+    return ask_account()
 
 
 def _ask_password(account: str) -> str | None:
-    """问密码。终端里不回显；管道里读一行。"""
-    try:
-        if sys.stdin.isatty():
-            return getpass.getpass(f"{account} 的密码（输入时不显示）: ")
-        _say("（从标准输入读一行密码）")
-        return sys.stdin.readline().rstrip("\r\n")
-    except (EOFError, KeyboardInterrupt):
-        _say("")
-        return None
+    """问密码；管道里读一行（`install.cmd` 就靠这个）。"""
+    return ask_password(account, allow_stdin=True)
 
 
 def _write_config(target: Path, adapter_name: str, account: str, password: str) -> None:
     """写配置。密码只在钥匙串用不了时才落盘。"""
     adapter = adapters.get_adapter(adapter_name)
-    text = CONFIG_TEMPLATE.format(
+    template = CONFIG_TEMPLATE.format(
         env=ENV_PASSWORD,
         adapter=adapter.name,
         base_url=adapter.base_url,
         operators=" / ".join(adapter.operator_suffixes) or "（无）",
     )
-    text = text.replace('account = ""', f"account = {_toml_str(account)}")
-    if password:
-        # 用函数做替换：re.sub 会把替换串里的 `\` 再吃一遍，`\"` 会退化成 `"`
-        text = re.sub(
-            r"^password\s*=.*$",
-            lambda _m: f"password = {_toml_str(password)}",
-            text,
-            count=1,
-            flags=re.MULTILINE,
-        )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    save_credentials(
+        target,
+        account=account,
+        password=password,
+        adapter=adapter.name,
+        template=template,
+    )
     _restrict(target)
 
 
@@ -192,11 +156,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
             keep = load(target).account.strip()
 
     account = _ask_account(keep)
-    if account is GAVE_UP:
-        return EXIT_CONFIG
     if account is None:
         _say("已中断，什么都没改。重新跑 `campus-auth setup` 就行。")
-        return EXIT_REJECTED
+        return EXIT_CONFIG
 
     secret = _ask_password(account)
     if secret is None:

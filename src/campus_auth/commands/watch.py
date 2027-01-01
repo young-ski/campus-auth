@@ -11,6 +11,8 @@ from ..keepalive import Cycle, watch
 from ..logfile import RotatingLog, Tee
 from ..runner import build
 from ._common import _config, _dump, _say
+from ._prompt import commit as _commit
+from ._prompt import fill as _fill
 
 
 def _startup_summary(config, ctx, interval: float, log_path: str | None) -> None:
@@ -25,6 +27,10 @@ def _startup_summary(config, ctx, interval: float, log_path: str | None) -> None
 
 def cmd_watch(args: argparse.Namespace) -> int:
     config = _config(args)
+    asked = _fill(config, args)
+    args._asked = asked
+    if asked:
+        _say("")
     ctx_stub = build(config)  # 提前校验配置，失败就别进循环了
 
     log = None
@@ -72,6 +78,11 @@ def cmd_watch(args: argparse.Namespace) -> int:
             )
         else:
             _say(f"[{stamp}] #{index} {cycle.message}（{took}）")
+        # 演示轮次里第一次确认在线，才把问到的账号/密码存下来
+        if cycle.ok and getattr(args, "_asked", "") and not getattr(args, "_remembered", False):
+            secret = config.password if "password" in args._asked else ""
+            _say(f"· {_commit(config, args, secret=secret)}")
+            args._remembered = True
 
     try:
         return watch(

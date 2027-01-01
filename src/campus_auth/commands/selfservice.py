@@ -24,10 +24,16 @@ from ..selfservice import (
     normalize_usage_row,
 )
 from ._common import _config, _dump, _err, _note, _restrict, _say
+from ._prompt import commit as _commit
+from ._prompt import fill as _fill
 
 
 def _client(args: argparse.Namespace) -> tuple[Config, SelfServiceClient]:
     config = _config(args)
+    asked = _fill(config, args, need_password=True)
+    args._asked = asked
+    if asked:
+        _say("")
     config.validate(need_password=True, need_account=True)
     adapter = get_adapter(config.adapter)
     base_url = (config.self_url or adapter.self_url).strip()
@@ -73,6 +79,17 @@ def _login(args: argparse.Namespace, config: Config, client: SelfServiceClient) 
         client.login(config.account, config.password, captcha=args.captcha)
     else:
         client.login(config.account, config.password, on_captcha=_ask_captcha(args))
+    _remember_once(args, config)
+
+
+def _remember_once(args: argparse.Namespace, config: Config) -> None:
+    """第一次问到的账号/密码，登录成功之后再落盘 —— 打错的密码不该被记住。"""
+    asked = getattr(args, "_asked", "")
+    if not asked or getattr(args, "_remembered", False):
+        return
+    secret = config.password if "password" in asked else ""
+    _say(f"· {_commit(config, args, secret=secret)}")
+    args._remembered = True
 
 
 def _fail(args: argparse.Namespace, exc: CampusAuthError) -> int:

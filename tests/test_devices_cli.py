@@ -101,3 +101,61 @@ def test_devices_wrong_password_exits_1(
     use(FakeSelfTransport(auth_error=True), monkeypatch)
     assert run(["devices", "--captcha", "1234"]) == 1
     assert "账号或密码" in capsys.readouterr().err
+
+
+def test_devices_prompts_when_the_account_is_missing(
+    campus: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """`campus-auth devices` 没配账号时直接在终端问，登录成功后记下来。"""
+    import sys as _sys
+
+    from campus_auth.commands import _prompt
+
+    class Tty:
+        def isatty(self):
+            return True
+
+        def readline(self):
+            return ""
+
+    monkeypatch.chdir(campus)
+    monkeypatch.delenv("CAMPUS_AUTH_CONFIG", raising=False)
+    monkeypatch.setenv("APPDATA", str(campus / "appdata"))
+    monkeypatch.setattr(_sys, "stdin", Tty())
+    fed = iter(["0814"])
+    monkeypatch.setattr("builtins.input", lambda _p="": next(fed, ""))
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
+
+    use(FakeSelfTransport(), monkeypatch)
+    assert run(["devices", "--captcha", "1234"]) == 0
+    out = capsys.readouterr().out
+    assert "已记到" in out
+    saved = campus / "appdata" / "campus-auth" / "config.toml"
+    assert 'account = "0814"' in saved.read_text(encoding="utf-8")
+
+
+def test_devices_does_not_save_when_the_login_is_rejected(
+    campus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys as _sys
+
+    from campus_auth.commands import _prompt
+
+    class Tty:
+        def isatty(self):
+            return True
+
+        def readline(self):
+            return ""
+
+    monkeypatch.chdir(campus)
+    monkeypatch.delenv("CAMPUS_AUTH_CONFIG", raising=False)
+    monkeypatch.setenv("APPDATA", str(campus / "appdata"))
+    monkeypatch.setattr(_sys, "stdin", Tty())
+    fed = iter(["0814"])
+    monkeypatch.setattr("builtins.input", lambda _p="": next(fed, ""))
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
+
+    use(FakeSelfTransport(auth_error=True), monkeypatch)
+    assert run(["devices", "--captcha", "1234"]) != 0
+    assert not (campus / "appdata" / "campus-auth" / "config.toml").exists()

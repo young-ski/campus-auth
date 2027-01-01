@@ -74,10 +74,17 @@ pip install "campus-auth[keyring]"   # 可选：把密码交给系统钥匙串
 
 ## 四步上手
 
-`setup` 一条命令做完：写配置 → 填学号 → 存密码 → 当场验一次 → 问要不要自启。
+`setup` 一条命令做完：填学号 → 存密码 → 当场验一次 → 问要不要自启。
 
 ```bash
 campus-auth setup
+```
+
+已经知道要干什么的话，也可以跳过 `setup`，直接跑要用的命令：
+
+```bash
+campus-auth login      # 缺账号/密码会当场问；登录成功后自动记住
+campus-auth devices    # 自助服务：看在线终端
 ```
 
 想自己一步步来，或者要改细节：
@@ -171,6 +178,25 @@ pip install "campus-auth @ git+https://github.com/young-ski/campus-auth"
 优先级：内置默认 < 配置文件 < 环境变量 < 命令行参数。配置文件依次找
 `--config` → `$CAMPUS_AUTH_CONFIG` → `./campus-auth.toml` → 系统配置目录。
 
+**没配也能直接用。** 在终端里跑的时候，缺学号/密码会当场问你，问到什么就直接用，
+*登录成功后*才写回配置文件（下次就不用再填）：
+
+```
+$ campus-auth devices
+学号（纯数字）: 081456789
+081456789 的密码（输入时不显示）:
+...
+· 已记到 ~/.config/campus-auth/config.toml（密码存进了系统钥匙串）
+```
+
+三条边界：
+
+- **只在真终端里问**。管道、计划任务、`--json`、`--password-stdin` 一律不问 ——
+  该报错就报错，不会卡在等输入。
+- **验证过才存**。密码打错、服务端拒绝，就什么都不写；`status` 这类只读命令会问学号，
+  但不落盘（它验证不了密码）。
+- **钥匙串优先**。存得进钥匙串就不往配置文件里写明文。
+
 ```toml
 adapter = "huuc"       # 换成你自己学校的适配层
 account = "081456789"  # 学号，纯数字，别带 @ 后缀
@@ -224,6 +250,8 @@ campus-auth uninstall           # 停掉并删干净
 每个对象都带 `"schema": 1`，同一版本内只增字段、不删不改。
 字段表、示例和稳定性约定在 [`docs/json.md`](https://github.com/young-ski/campus-auth/blob/main/docs/json.md)，机器可读版在
 [`docs/json.schema.json`](https://github.com/young-ski/campus-auth/blob/main/docs/json.schema.json)（CI 会拿真实输出对一遍）。
+
+`--json` 时**不会**停下来问你学号密码：脚本要么给全参数，要么按退出码 2 失败。
 
 ## 在线名单（扫网段）
 

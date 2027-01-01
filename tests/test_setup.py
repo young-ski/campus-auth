@@ -10,7 +10,7 @@ from fake_transport import patch_send
 from toml_compat import tomllib
 
 from campus_auth import cli, net
-from campus_auth.commands import setup
+from campus_auth.commands import _prompt, setup
 
 IP = "10.138.14.27"
 
@@ -81,7 +81,7 @@ def test_setup_asks_in_the_console_and_writes_the_account(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw123")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw123")
     portal(monkeypatch)
     prompts = drive(monkeypatch, "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -94,7 +94,7 @@ def test_setup_strips_an_accidental_suffix(env: Path, monkeypatch: pytest.Monkey
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "0814@cmcc", "n")
     assert cli.main(["setup"]) == 0
@@ -107,7 +107,7 @@ def test_setup_reasks_once_when_the_account_is_not_numeric(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "abc", "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -132,7 +132,7 @@ def test_setup_does_not_mention_the_at_suffix_in_the_prompt(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     cli.main(["setup"])
@@ -149,7 +149,7 @@ def test_setup_stores_password_in_keyring(env: Path, monkeypatch: pytest.MonkeyP
 
     saved: list[tuple[str, str, str]] = []
     monkeypatch.setattr(credentials, "set", lambda a, acc, p: saved.append((a, acc, p)) or True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw123")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw123")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -163,7 +163,7 @@ def test_setup_falls_back_to_config_when_keyring_is_missing(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: False)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw123")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw123")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -176,7 +176,7 @@ def test_setup_escapes_the_password_for_toml(env: Path, monkeypatch: pytest.Monk
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: False)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: 'a"b\\c')
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: 'a"b\\c')
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -189,7 +189,7 @@ def test_setup_warns_about_non_ascii_password(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "密码")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "密码")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     cli.main(["setup"])
@@ -203,7 +203,7 @@ def test_setup_logs_in_and_confirms(env: Path, monkeypatch: pytest.MonkeyPatch, 
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     state = portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     assert cli.main(["setup"]) == 0
@@ -217,7 +217,7 @@ def test_setup_skips_login_when_already_online(
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     state = portal(monkeypatch)
     state["online"] = True
     drive(monkeypatch, "0814", "n")
@@ -235,7 +235,7 @@ def test_setup_autostart_uses_the_pyz_when_running_from_one(
     pyz = tmp_path / "campus-auth.pyz"
     pyz.write_bytes(b"PK")
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     monkeypatch.setattr(setup, "running_pyz", lambda: pyz)
     portal(monkeypatch)
     seen: list[object] = []
@@ -255,7 +255,7 @@ def test_setup_keeps_going_when_autostart_fails(
     from campus_auth.errors import ConfigError
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
 
     def boom(_service):
@@ -285,7 +285,7 @@ def test_setup_force_reuses_the_existing_account(
     env.parent.mkdir(parents=True, exist_ok=True)
     env.write_text('adapter = "huuc"\naccount = "0814"\npassword = ""\n', encoding="utf-8")
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "n")
     assert cli.main(["setup", "--force"]) == 0
@@ -297,7 +297,7 @@ def test_setup_ends_with_doctor_hint(env: Path, monkeypatch: pytest.MonkeyPatch,
     from campus_auth import credentials
 
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     cli.main(["setup"])
@@ -315,7 +315,7 @@ def test_setup_config_is_owner_only_on_posix(env: Path, monkeypatch: pytest.Monk
     if os.name == "nt":  # pragma: no cover
         pytest.skip("Windows 没有 POSIX 权限位")
     monkeypatch.setattr(credentials, "set", lambda *a: True)
-    monkeypatch.setattr(setup.getpass, "getpass", lambda _p: "pw")
+    monkeypatch.setattr(_prompt.getpass, "getpass", lambda _p: "pw")
     portal(monkeypatch)
     drive(monkeypatch, "0814", "n")
     cli.main(["setup"])

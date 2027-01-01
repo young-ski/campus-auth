@@ -15,6 +15,7 @@ from ..errors import EXIT_CONFIG, EXIT_OK, CampusAuthError, ConfigError
 from ..probe import probe
 from ..runner import _host_port, build
 from ._common import CONFIG_TEMPLATE, _config, _err, _restrict, _say
+from ._prompt import fill as _fill
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -73,6 +74,7 @@ def cmd_adapters(_: argparse.Namespace) -> int:
 
 def cmd_urls(args: argparse.Namespace) -> int:
     config = _config(args)
+    _fill(config, args, need_password=False)
     ctx = build(config, need_password=False)  # 不探活：配合 --ip 可以完全离线生成
     if not config.password:
         _say("! 没给密码，登录快捷方式里的密码字段会是空的")

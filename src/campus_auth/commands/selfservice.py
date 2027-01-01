@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import os
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -24,6 +26,7 @@ from ..selfservice import (
     normalize_usage_row,
 )
 from ._common import _config, _dump, _err, _note, _restrict, _say
+from ._prompt import can_prompt as _can_prompt
 from ._prompt import commit as _commit
 from ._prompt import fill as _fill
 
@@ -50,6 +53,28 @@ def _captcha_file(args: argparse.Namespace) -> Path:
     return Path(tempfile.gettempdir()) / "campus-auth-captcha.png"
 
 
+def open_image(path: Path) -> bool:
+    """用系统默认查看器打开图片；失败只返回 False，别让验证码流程崩掉。"""
+    try:
+        if os.name == "nt":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(
+                ["open", str(path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            subprocess.Popen(
+                ["xdg-open", str(path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
 def _ask_captcha(args: argparse.Namespace):
     """把图片落盘、提示输入；非交互环境直接要求 --captcha。"""
 
@@ -63,8 +88,10 @@ def _ask_captcha(args: argparse.Namespace):
             raise ConfigError(f"写不了验证码图片 {path}: {exc}") from exc
         _err(f"! {message}")
         _err(f"验证码图片: {path}")
-        if not sys.stdin.isatty():
+        if not _can_prompt(args):
             raise CaptchaRequired(image, f"{message}；非交互环境请用 --captcha 传入 4 位数字")
+        if not getattr(args, "no_open_captcha", False) and not open_image(path):
+            _err("（自动打开失败，请手动打开上面的图片）")
         _err("验证码（4 位数字）: ")
         code = sys.stdin.readline().strip()
         if not code:
@@ -99,6 +126,8 @@ def _fail(args: argparse.Namespace, exc: CampusAuthError) -> int:
             path.write_bytes(exc.image)
             _restrict(path)
             _err(f"验证码图片: {path}")
+            if not getattr(args, "no_open_captcha", False) and _can_prompt(args):
+                open_image(path)
         except OSError:
             pass
     _err(f"! {exc}")

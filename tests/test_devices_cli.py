@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fake_selfservice import FakeSelfTransport
+from fake_selfservice import PNG, FakeSelfTransport
 
 from campus_auth import cli, net
 from campus_auth.commands import selfservice as selfservice_cmd
@@ -101,6 +101,42 @@ def test_devices_wrong_password_exits_1(
     use(FakeSelfTransport(auth_error=True), monkeypatch)
     assert run(["devices", "--captcha", "1234"]) == 1
     assert "账号或密码" in capsys.readouterr().err
+
+
+class _CaptchaTty:
+    def isatty(self):
+        return True
+
+    def readline(self):
+        return "1234\n"
+
+
+def test_captcha_image_opens_automatically(
+    campus: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    opened: list[Path] = []
+    use(FakeSelfTransport(), monkeypatch)
+    monkeypatch.setattr(selfservice_cmd, "_can_prompt", lambda _args: True)
+    monkeypatch.setattr(selfservice_cmd, "open_image", lambda path: opened.append(path) or True)
+    monkeypatch.setattr(selfservice_cmd.sys, "stdin", _CaptchaTty())
+
+    assert run(["devices", "--json"]) == 0
+    assert len(opened) == 1
+    assert opened[0].name == "campus-auth-captcha.png"
+    assert opened[0].read_bytes() == PNG
+
+
+def test_no_open_captcha_flag_skips_viewer(
+    campus: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    opened: list[Path] = []
+    use(FakeSelfTransport(), monkeypatch)
+    monkeypatch.setattr(selfservice_cmd, "_can_prompt", lambda _args: True)
+    monkeypatch.setattr(selfservice_cmd, "open_image", lambda path: opened.append(path) or True)
+    monkeypatch.setattr(selfservice_cmd.sys, "stdin", _CaptchaTty())
+
+    assert run(["devices", "--json", "--no-open-captcha"]) == 0
+    assert opened == []
 
 
 def test_devices_prompts_when_the_account_is_missing(

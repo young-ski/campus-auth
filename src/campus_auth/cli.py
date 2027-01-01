@@ -125,6 +125,9 @@ def _parser() -> argparse.ArgumentParser:
     selfservice.add_argument("--self-url", metavar="地址", help="覆盖自助服务地址")
     selfservice.add_argument("--captcha", metavar="四位", help="验证码；不给就交互式询问")
     selfservice.add_argument("--captcha-image", metavar="路径", help="验证码图片保存到哪")
+    selfservice.add_argument(
+        "--no-open-captcha", action="store_true", help="不要自动打开验证码图片"
+    )
     selfservice.add_argument("--timeout", type=float, metavar="秒", help="单次请求超时")
     selfservice.add_argument(
         "--verify-tls",

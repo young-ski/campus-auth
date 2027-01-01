@@ -305,8 +305,8 @@ argparse 会直接报「unrecognized arguments」并以 2 退出，不会静默�
 | `current` | 布尔 | 是否为本机（IP 或 MAC 对上） |
 
 自助服务登录可能要验证码：非交互环境必须用 `--captcha <4位>`；交互式会把
-验证码图片存到 `--captcha-image`（默认系统临时目录）并提示输入。要验证码但没给时
-退出码 2，不会输出半截 JSON。
+验证码图片存到 `--captcha-image`（默认系统临时目录）、自动打开，再提示输入；
+不想弹窗加 `--no-open-captcha`。要验证码但没给时退出码 2，不会输出半截 JSON。
 
 ## `login --json`
 

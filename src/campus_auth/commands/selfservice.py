@@ -22,6 +22,7 @@ from ..selfservice import (
     Device,
     SelfServiceClient,
     SelfServiceError,
+    SessionStore,
     UsageReport,
     normalize_usage_row,
 )
@@ -44,7 +45,18 @@ def _client(args: argparse.Namespace) -> tuple[Config, SelfServiceClient]:
         raise ConfigError(
             f"适配层 {adapter.name} 没有自助服务地址：用 --self-url http://<IP>:8080/Self/ 指定"
         )
-    return config, SelfServiceClient(base_url, timeout=config.timeout, verify_tls=config.verify_tls)
+    session = None
+    if not getattr(args, "no_session", False):
+        ttl = float(getattr(args, "session_ttl", 1800.0))
+        if ttl <= 0:
+            raise ConfigError("--session-ttl 必须大于 0；不想缓存就用 --no-session")
+        session = SessionStore(getattr(args, "session_file", None), ttl=ttl)
+    return config, SelfServiceClient(
+        base_url,
+        timeout=config.timeout,
+        verify_tls=config.verify_tls,
+        session=session,
+    )
 
 
 def _captcha_file(args: argparse.Namespace) -> Path:
@@ -103,9 +115,19 @@ def _ask_captcha(args: argparse.Namespace):
 
 def _login(args: argparse.Namespace, config: Config, client: SelfServiceClient) -> None:
     if getattr(args, "captcha", None):
-        client.login(config.account, config.password, captcha=args.captcha)
+        client.login(
+            config.account,
+            config.password,
+            captcha=args.captcha,
+            use_session=not getattr(args, "no_session", False),
+        )
     else:
-        client.login(config.account, config.password, on_captcha=_ask_captcha(args))
+        client.login(
+            config.account,
+            config.password,
+            on_captcha=_ask_captcha(args),
+            use_session=not getattr(args, "no_session", False),
+        )
     _remember_once(args, config)
 
 

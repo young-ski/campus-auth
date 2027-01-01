@@ -74,10 +74,16 @@ class Transport(Protocol):
 class UrllibTransport:
     """标准库实现：带 cookie jar，按 `verify` 决定要不要校验证书。"""
 
-    def __init__(self, *, verify_tls: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        verify_tls: bool = False,
+        cookie_jar: http.cookiejar.CookieJar | None = None,
+    ) -> None:
+        self.cookies = cookie_jar if cookie_jar is not None else http.cookiejar.CookieJar()
         handler = urllib.request.HTTPSHandler(context=ssl_context(verify_tls))
         self._opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+            urllib.request.HTTPCookieProcessor(self.cookies),
             handler,
         )
         # 只给"要看跳转目标"的调用方用（探针自举）

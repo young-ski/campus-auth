@@ -8,14 +8,18 @@ HTML、一半是 JSON。所以单独放一个模块，别塞进 `Portal` / `Adap
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import html as html_module
 import json
+import os
 import re
 import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http.cookiejar import Cookie, CookieJar
+from pathlib import Path
 from typing import Any
 
 from .errors import (
@@ -28,6 +32,7 @@ from .errors import (
 from .transport import Response, Transport, UrllibTransport
 
 SELF_MAX_BODY = 500_000
+ENV_SESSION_FILE = "CAMPUS_AUTH_SESSION_FILE"
 
 
 class SelfServiceError(CampusAuthError):
@@ -102,6 +107,140 @@ class UsageReport:
     summary: UsageSummary
     rows: list[dict[str, Any]] = field(default_factory=list)
     truncated: bool = False
+
+
+def default_session_path() -> Path:
+    """自助服务会话缓存放哪：Windows 本地 AppData，POSIX 用 XDG state。"""
+    override = os.environ.get(ENV_SESSION_FILE)
+    if override:
+        return Path(override)
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        root = Path(base) if base else Path.home()
+        return root / "campus-auth" / "self-session.json"
+    base = os.environ.get("XDG_STATE_HOME")
+    root = Path(base) if base else Path.home() / ".local" / "state"
+    return root / "campus-auth" / "self-session.json"
+
+
+class SessionStore:
+    """只缓存自助服务的 Cookie，不缓存密码。
+
+    文件是 0600；`--no-session` 可以完全关掉。每次复用前先请求 dashboard，
+    服务端说没登录就删掉缓存再走验证码。
+    """
+
+    def __init__(self, path: str | Path | None = None, *, ttl: float = 1800.0) -> None:
+        self.path = Path(path) if path else default_session_path()
+        self.ttl = ttl
+
+    def _load(self) -> dict[str, Any] | None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def restore(self, base_url: str, account: str, transport: object) -> bool:
+        data = self._load()
+        if not data:
+            return False
+        if str(data.get("base_url") or "").rstrip("/") != base_url.rstrip("/"):
+            return False
+        if str(data.get("account") or "") != account:
+            return False
+        try:
+            saved_at = float(data.get("saved_at") or 0)
+        except (TypeError, ValueError):
+            return False
+        if not saved_at or time.time() - saved_at > self.ttl:
+            return False
+        jar = getattr(transport, "cookies", None)
+        if not isinstance(jar, CookieJar):
+            return False
+        host = urllib.parse.urlsplit(base_url).hostname or ""
+        loaded = 0
+        for item in data.get("cookies") or []:
+            if not isinstance(item, dict):
+                continue
+            domain = str(item.get("domain") or host)
+            if domain.lstrip(".") != host and not host.endswith("." + domain.lstrip(".")):
+                continue
+            expires = item.get("expires")
+            try:
+                expires_at = float(expires) if expires is not None else None
+            except (TypeError, ValueError):
+                expires_at = None
+            if expires_at is not None and expires_at < time.time():
+                continue
+            try:
+                jar.set_cookie(
+                    Cookie(
+                        version=0,
+                        name=str(item["name"]),
+                        value=str(item["value"]),
+                        port=None,
+                        port_specified=False,
+                        domain=domain,
+                        domain_specified=bool(item.get("domain_specified")),
+                        domain_initial_dot=bool(item.get("domain_initial_dot")),
+                        path=str(item.get("path") or "/"),
+                        path_specified=True,
+                        secure=bool(item.get("secure")),
+                        expires=int(expires_at) if expires_at is not None else None,
+                        discard=False,
+                        comment=None,
+                        comment_url=None,
+                        rest={},
+                        rfc2109=False,
+                    )
+                )
+                loaded += 1
+            except (KeyError, TypeError, ValueError):
+                continue
+        return loaded > 0
+
+    def save(self, base_url: str, account: str, transport: object) -> bool:
+        jar = getattr(transport, "cookies", None)
+        if not isinstance(jar, CookieJar):
+            return False
+        cookies = [
+            {
+                "name": cookie.name,
+                "value": cookie.value,
+                "domain": cookie.domain,
+                "domain_specified": cookie.domain_specified,
+                "domain_initial_dot": cookie.domain_initial_dot,
+                "path": cookie.path,
+                "secure": cookie.secure,
+                "expires": cookie.expires,
+            }
+            for cookie in jar
+        ]
+        if not cookies:
+            return False
+        payload = {
+            "base_url": base_url.rstrip("/"),
+            "account": account,
+            "saved_at": time.time(),
+            "cookies": cookies,
+        }
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.path.with_name(self.path.name + ".tmp")
+            temporary.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            os.replace(temporary, self.path)
+            if os.name != "nt":
+                self.path.chmod(0o600)
+        except OSError:
+            return False
+        return True
+
+    def clear(self) -> None:
+        with contextlib.suppress(OSError):
+            self.path.unlink()
 
 
 def _pick(row: dict[str, Any], *keys: str) -> str:
@@ -228,12 +367,14 @@ class SelfServiceClient:
         transport: Transport | None = None,
         timeout: float = 20.0,
         verify_tls: bool = False,
+        session: SessionStore | None = None,
     ) -> None:
         if not base_url.startswith(("http://", "https://")):
             raise ConfigError(f"自助服务地址必须以 http(s):// 开头: {base_url!r}")
         self.base_url = base_url.rstrip("/") + "/"
         self.timeout = timeout
         self.transport = transport or UrllibTransport(verify_tls=verify_tls)
+        self.session = session
 
     # ---------- 基础请求 ----------
 
@@ -314,16 +455,28 @@ class SelfServiceClient:
         *,
         captcha: str | None = None,
         on_captcha: Callable[[bytes, str], str] | None = None,
+        use_session: bool = True,
     ) -> None:
         """登录自助服务。
 
         第一次先不带验证码试：有的部署不要求，有的只有失败几次才要。服务端说
         “验证码错误”时再取图，交给 `on_captcha` 问一次；脚本可以直接传 `captcha`。
         """
+        if (
+            use_session
+            and self.session
+            and self.session.restore(self.base_url, account, self.transport)
+        ):
+            if self._session_alive():
+                self.session.save(self.base_url, account, self.transport)
+                return
+            self.session.clear()
+
         page = self.login_page()
         code = captcha or ""
         response = self._post_login(page, account, password, code)
         if self._logged_in(response):
+            self._remember(account, use_session)
             return
 
         message = parse_login_error(response.text) or "账号或密码错误"
@@ -339,6 +492,7 @@ class SelfServiceClient:
                     page = self.login_page()
                 response = self._post_login(page, account, password, code)
                 if self._logged_in(response):
+                    self._remember(account, use_session)
                     return
                 message = parse_login_error(response.text) or message
 
@@ -348,6 +502,15 @@ class SelfServiceClient:
         except SelfServiceError:
             image = b""
         raise CaptchaRequired(image, message)
+
+    def _session_alive(self) -> bool:
+        """缓存 Cookie 还能不能进 dashboard；网络错误照旧往上抛。"""
+        response = self._get("dashboard")
+        return response.status == 200 and not _is_login_page(response.text)
+
+    def _remember(self, account: str, use_session: bool) -> None:
+        if use_session and self.session:
+            self.session.save(self.base_url, account, self.transport)
 
     # ---------- 数据 ----------
 

@@ -294,6 +294,13 @@ campus-auth usage --from 2026-01-01 --to 2026-01-31   # 上网记录
 地址默认取适配层的 `self_url`，也可以用
 `--self-url http://<IP>:8080/Self/` 覆盖。
 
+登录成功后会缓存 `JSESSIONID`（默认
+`%LOCALAPPDATA%\campus-auth\self-session.json`，POSIX 在
+`~/.local/state/campus-auth/self-session.json`，权限 0600）。后续 `devices` /
+`info` / `usage` 先拿缓存试一次 dashboard，有效就不再要验证码；默认 30 分钟。
+换账号、换门户地址或服务端踢掉会话时会自动重新登录。共用电脑可以加
+`--no-session` 不落盘，`--session-ttl` 改有效期，`--session-file` 改路径。
+
 ## 命令与退出码
 
 | 命令 | 作用 |

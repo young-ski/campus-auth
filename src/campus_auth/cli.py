@@ -128,6 +128,15 @@ def _parser() -> argparse.ArgumentParser:
     selfservice.add_argument(
         "--no-open-captcha", action="store_true", help="不要自动打开验证码图片"
     )
+    selfservice.add_argument("--no-session", action="store_true", help="不读写自助服务会话缓存")
+    selfservice.add_argument(
+        "--session-ttl",
+        type=float,
+        default=1800.0,
+        metavar="秒",
+        help="会话缓存有效期，默认 1800",
+    )
+    selfservice.add_argument("--session-file", metavar="路径", help="会话缓存文件路径")
     selfservice.add_argument("--timeout", type=float, metavar="秒", help="单次请求超时")
     selfservice.add_argument(
         "--verify-tls",

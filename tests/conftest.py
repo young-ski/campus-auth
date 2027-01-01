@@ -16,3 +16,9 @@ from campus_auth import credentials
 def _no_keyring(monkeypatch) -> None:
     """默认当钥匙串不可用；要用的测试自己把 `_backend` 换成假实现。"""
     monkeypatch.setattr(credentials, "_backend", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_self_session(monkeypatch, tmp_path) -> None:
+    """别让测试把自助服务会话写进真实的 LocalAppData。"""
+    monkeypatch.setenv("CAMPUS_AUTH_SESSION_FILE", str(tmp_path / "self-session.json"))
